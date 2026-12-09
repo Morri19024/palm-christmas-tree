@@ -1,0 +1,604 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// ---------------------------------------------------------------------------
+// 常量与全局状态
+// ---------------------------------------------------------------------------
+const VISION_URL =
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL_URL =
+  "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+
+const TREE_HEIGHT = 5.6;
+const TREE_BASE_RADIUS = 2.35;
+const TREE_TIP_Y = TREE_HEIGHT / 2;
+
+const state = {
+  mode: "auto", // auto | manual
+  gesture: "open", // open | closed
+  mix: 0, // 0 = 散开, 1 = 合拢（平滑值）
+  mixTarget: 0,
+  handDetected: false,
+  cameraReady: false,
+};
+
+let pendingGesture = null;
+let pendingSince = 0;
+
+const stageEl = document.getElementById("stage");
+const videoEl = document.getElementById("video");
+const overlayEl = document.getElementById("overlay");
+const startBtn = document.getElementById("startBtn");
+const overlayNote = document.getElementById("overlayNote");
+const statusChip = document.getElementById("statusChip");
+const statusText = document.getElementById("statusText");
+const controlBtns = [...document.querySelectorAll("#controls button")];
+
+// ---------------------------------------------------------------------------
+// Three.js 基础
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x04060f, 1);
+stageEl.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x04060f, 0.016);
+
+const camera = new THREE.PerspectiveCamera(
+  55,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  120,
+);
+camera.position.set(0, 0.6, 9.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.15, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 4.5;
+controls.maxDistance = 18;
+controls.maxPolarAngle = Math.PI * 0.88;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.4;
+controls.update();
+
+// ---------------------------------------------------------------------------
+// 粒子着色器
+// ---------------------------------------------------------------------------
+const particleMaterial = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uTime: { value: 0 },
+    uMix: { value: 0 },
+    uPixelRatio: { value: renderer.getPixelRatio() },
+  },
+  vertexShader: /* glsl */ `
+    attribute vec3 aScatter;
+    attribute vec3 aTree;
+    attribute vec3 aScatterColor;
+    attribute vec3 aTreeColor;
+    attribute float aSize;
+    attribute float aPhase;
+
+    uniform float uTime;
+    uniform float uMix;
+    uniform float uPixelRatio;
+
+    varying vec3 vColor;
+    varying float vTwinkle;
+    varying float vAlpha;
+
+    void main() {
+      vec3 p = mix(aScatter, aTree, uMix);
+
+      float sway = (0.35 + uMix * 0.65);
+      p += vec3(
+        sin(uTime * 1.15 + aPhase * 8.0),
+        cos(uTime * 0.9 + aPhase * 5.0),
+        sin(uTime * 1.3 + aPhase * 7.0)
+      ) * 0.035 * sway;
+
+      vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+
+      float size = aSize * uPixelRatio * (260.0 / -mvPosition.z);
+      gl_PointSize = clamp(size, 1.0, 28.0);
+
+      vColor = mix(aScatterColor, aTreeColor, uMix);
+      vTwinkle = 0.72 + 0.28 * sin(uTime * (1.4 + fract(aPhase) * 2.4) + aPhase * 12.0);
+      vAlpha = 0.5 + 0.5 * vTwinkle;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vColor;
+    varying float vTwinkle;
+    varying float vAlpha;
+
+    void main() {
+      vec2 uv = gl_PointCoord - 0.5;
+      float d = length(uv);
+      if (d > 0.5) discard;
+
+      float glow = smoothstep(0.5, 0.04, d);
+      float core = smoothstep(0.16, 0.0, d);
+
+      vec3 col = vColor * vTwinkle * 1.4 + vec3(1.0) * core * 0.9;
+      gl_FragColor = vec4(col, glow * vAlpha);
+    }
+  `,
+});
+
+function makeFloatAttr(geometry, name, data, itemSize) {
+  geometry.setAttribute(
+    name,
+    new THREE.BufferAttribute(new Float32Array(data), itemSize),
+  );
+}
+
+function makeParticleCloud({
+  scatter,
+  tree,
+  scatterColor,
+  treeColor,
+  sizeRange,
+}) {
+  const n = scatter.length / 3;
+  const geometry = new THREE.BufferGeometry();
+  const phases = new Float32Array(n);
+  const sizes = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    phases[i] = Math.random();
+    sizes[i] =
+      sizeRange[0] + Math.random() * (sizeRange[1] - sizeRange[0]);
+  }
+
+  makeFloatAttr(geometry, "position", scatter.slice(), 3);
+  makeFloatAttr(geometry, "aScatter", scatter, 3);
+  makeFloatAttr(geometry, "aTree", tree, 3);
+  makeFloatAttr(geometry, "aScatterColor", scatterColor, 3);
+  makeFloatAttr(geometry, "aTreeColor", treeColor, 3);
+  makeFloatAttr(geometry, "aPhase", phases, 1);
+  makeFloatAttr(geometry, "aSize", sizes, 1);
+  geometry.getAttribute("position").setUsage(THREE.DynamicDrawUsage);
+
+  const points = new THREE.Points(geometry, particleMaterial);
+  return points;
+}
+
+// ---------------------------------------------------------------------------
+// 生成形状数据
+// ---------------------------------------------------------------------------
+const ORNAMENT_COLORS = [
+  [1.0, 0.76, 0.32], // 金
+  [1.0, 0.36, 0.38], // 红
+  [0.62, 0.82, 1.0], // 冰蓝
+  [1.0, 0.68, 0.82], // 粉
+  [0.9, 0.94, 1.0], // 银白
+];
+
+const SCATTER_COLORS = [
+  [1.0, 0.97, 0.88],
+  [1.0, 0.86, 0.58],
+  [0.76, 0.88, 1.0],
+  [1.0, 0.82, 0.94],
+];
+
+function randomOrnamentColor() {
+  return ORNAMENT_COLORS[
+    Math.floor(Math.random() * ORNAMENT_COLORS.length)
+  ].map((c) => c * (0.82 + Math.random() * 0.2));
+}
+
+function randomGreen() {
+  const hue = 0.31 + Math.random() * 0.09;
+  const sat = 0.52 + Math.random() * 0.34;
+  const light = 0.34 + Math.random() * 0.24;
+  return new THREE.Color().setHSL(hue, sat, light).toArray();
+}
+
+function randomScatterColor() {
+  const c = SCATTER_COLORS[Math.floor(Math.random() * SCATTER_COLORS.length)];
+  return c.map((v) => v * (0.75 + Math.random() * 0.3));
+}
+
+function randomScatterPoint() {
+  // 均匀分布在半径 3.6 ~ 11 的球壳上，制造“满天星”的感觉
+  const dir = new THREE.Vector3(
+    Math.random() * 2 - 1,
+    Math.random() * 2 - 1,
+    Math.random() * 2 - 1,
+  ).normalize();
+  const radius = 3.6 + Math.pow(Math.random(), 0.72) * 7.4;
+  return dir.multiplyScalar(radius);
+}
+
+function buildTreeShape() {
+  const scatter = [];
+  const tree = [];
+  const scatterColor = [];
+  const treeColor = [];
+
+  const push = (tx, ty, tz, tc, isOrnament) => {
+    const sp = randomScatterPoint();
+    scatter.push(sp.x, sp.y, sp.z);
+    tree.push(tx, ty, tz);
+    treeColor.push(...tc);
+    scatterColor.push(...randomScatterColor());
+  };
+
+  // 1. 锥形树体
+  const bodyCount = 1500;
+  for (let i = 0; i < bodyCount; i++) {
+    const t = Math.random();
+    const y = -TREE_TIP_Y + t * TREE_HEIGHT;
+    const radius = TREE_BASE_RADIUS * (1 - t);
+    const angle = Math.random() * Math.PI * 2;
+    const radial = Math.pow(Math.random(), 0.42);
+    const x = Math.cos(angle) * radius * radial;
+    const z = Math.sin(angle) * radius * radial;
+
+    const isOrnament = Math.random() < 0.2;
+    const color = isOrnament ? randomOrnamentColor() : randomGreen();
+    push(x, y, z, color, isOrnament);
+  }
+
+  // 2. 金色灯带（螺旋花环）
+  const garlandCount = 460;
+  const turns = 5.5;
+  for (let i = 0; i < garlandCount; i++) {
+    const t = i / garlandCount;
+    const y = -TREE_TIP_Y + t * TREE_HEIGHT;
+    const radius = TREE_BASE_RADIUS * (1 - t) * 0.97;
+    const angle = t * turns * Math.PI * 2;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const jitter = 0.07;
+    const color = [1.0, 0.78 + Math.random() * 0.12, 0.38].map(
+      (c) => c * (0.85 + Math.random() * 0.2),
+    );
+    push(
+      x + (Math.random() - 0.5) * jitter,
+      y + (Math.random() - 0.5) * jitter,
+      z + (Math.random() - 0.5) * jitter,
+      color,
+      true,
+    );
+  }
+
+  // 3. 树干
+  const trunkCount = 130;
+  for (let i = 0; i < trunkCount; i++) {
+    const y = -TREE_TIP_Y - Math.random() * 0.55;
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * 0.3;
+    const color = [0.36, 0.22, 0.1].map(
+      (c) => c * (0.8 + Math.random() * 0.35),
+    );
+    push(Math.cos(angle) * r, y, Math.sin(angle) * r, color, false);
+  }
+
+  return {
+    scatter: new Float32Array(scatter),
+    tree: new Float32Array(tree),
+    scatterColor: new Float32Array(scatterColor),
+    treeColor: new Float32Array(treeColor),
+  };
+}
+
+const treeShape = buildTreeShape();
+const treeCloud = makeParticleCloud({
+  scatter: treeShape.scatter,
+  tree: treeShape.tree,
+  scatterColor: treeShape.scatterColor,
+  treeColor: treeShape.treeColor,
+  sizeRange: [1.5, 3.2],
+});
+scene.add(treeCloud);
+
+// 远处静态星空，始终存在，增加景深
+function buildBackgroundStars() {
+  const n = 520;
+  const scatter = new Float32Array(n * 3);
+  const scatterColor = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const dir = new THREE.Vector3(
+      Math.random() * 2 - 1,
+      Math.random() * 2 - 1,
+      Math.random() * 2 - 1,
+    ).normalize();
+    const r = 13 + Math.random() * 14;
+    const p = dir.multiplyScalar(r);
+    scatter.set([p.x, p.y, p.z], i * 3);
+    const c = [0.72, 0.8, 1.0].map((v) => v * (0.5 + Math.random() * 0.5));
+    scatterColor.set(c, i * 3);
+  }
+  return makeParticleCloud({
+    scatter,
+    tree: scatter,
+    scatterColor,
+    treeColor: scatterColor,
+    sizeRange: [0.9, 1.8],
+  });
+}
+scene.add(buildBackgroundStars());
+
+// ---------------------------------------------------------------------------
+// 树顶星星
+// ---------------------------------------------------------------------------
+function makeGlowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(255, 236, 180, 1)");
+  gradient.addColorStop(0.28, "rgba(255, 205, 120, 0.55)");
+  gradient.addColorStop(1, "rgba(255, 180, 90, 0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+const starGroup = new THREE.Group();
+starGroup.position.set(0, TREE_TIP_Y + 0.42, 0);
+
+const starMesh = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.38, 0),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe39a,
+    transparent: true,
+    opacity: 0,
+  }),
+);
+starMesh.scale.set(1, 1.4, 1);
+starGroup.add(starMesh);
+
+const glowSprite = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: makeGlowTexture(),
+    color: 0xffd27a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+);
+glowSprite.scale.set(3.6, 3.6, 1);
+starGroup.add(glowSprite);
+
+scene.add(starGroup);
+
+// ---------------------------------------------------------------------------
+// 手势识别
+// ---------------------------------------------------------------------------
+let recognizer = null;
+
+async function loadRecognizer() {
+  const mod = await import(`${VISION_URL}/vision_bundle.mjs`);
+  const vision = await mod.FilesetResolver.forVisionTasks(`${VISION_URL}/wasm`);
+
+  const baseOptions = { modelAssetPath: MODEL_URL };
+  try {
+    recognizer = await mod.GestureRecognizer.createFromOptions(vision, {
+      baseOptions: { ...baseOptions, delegate: "GPU" },
+      runningMode: "VIDEO",
+    });
+  } catch (err) {
+    recognizer = await mod.GestureRecognizer.createFromOptions(vision, {
+      baseOptions: { ...baseOptions, delegate: "CPU" },
+      runningMode: "VIDEO",
+    });
+  }
+}
+
+function applyGestureResult(gestures, now) {
+  if (!gestures || gestures.length === 0) {
+    state.handDetected = false;
+    pendingGesture = null;
+    return;
+  }
+
+  state.handDetected = true;
+  const top = gestures[0][0];
+  if (!top) return;
+
+  const { categoryName, score } = top;
+  let desired = null;
+  if (categoryName === "Closed_Fist" && score >= 0.55) desired = "closed";
+  else if (categoryName === "Open_Palm" && score >= 0.55) desired = "open";
+
+  if (!desired) {
+    pendingGesture = null;
+    return;
+  }
+
+  if (pendingGesture !== desired) {
+    pendingGesture = desired;
+    pendingSince = now;
+  } else if (now - pendingSince > 150 && state.mode === "auto") {
+    state.gesture = desired;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 摄像头
+// ---------------------------------------------------------------------------
+async function startCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      facingMode: "user",
+      width: { ideal: 640 },
+      height: { ideal: 480 },
+    },
+  });
+  videoEl.srcObject = stream;
+  await videoEl.play();
+  state.cameraReady = true;
+}
+
+// ---------------------------------------------------------------------------
+// 每帧更新
+// ---------------------------------------------------------------------------
+const clock = new THREE.Clock();
+const smoothstep = (x) => x * x * (3 - 2 * x);
+
+function updateParticles(curve) {
+  const position = treeCloud.geometry.getAttribute("position");
+  const pos = position.array;
+  const scatter = treeCloud.geometry.getAttribute("aScatter").array;
+  const tree = treeCloud.geometry.getAttribute("aTree").array;
+
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i] = scatter[i] + (tree[i] - scatter[i]) * curve;
+    pos[i + 1] = scatter[i + 1] + (tree[i + 1] - scatter[i + 1]) * curve;
+    pos[i + 2] = scatter[i + 2] + (tree[i + 2] - scatter[i + 2]) * curve;
+  }
+  position.needsUpdate = true;
+}
+
+function updateStar(mixCurve, time) {
+  const visible = mixCurve > 0.015;
+  starGroup.visible = visible;
+  if (!visible) return;
+
+  const opacity = Math.min(1, mixCurve * 1.4);
+  starMesh.material.opacity = opacity;
+  glowSprite.material.opacity = opacity * 0.85;
+  starMesh.rotation.y = time * 1.4;
+  starMesh.rotation.z = Math.sin(time * 2.1) * 0.18;
+  const pulse = 1 + Math.sin(time * 3.2) * 0.09;
+  starMesh.scale.set(pulse, pulse * 1.4, pulse);
+}
+
+function updateStatus() {
+  if (state.mode === "manual") {
+    statusChip.className = "chip " + state.gesture;
+    statusText.textContent =
+      state.gesture === "closed" ? "✊ 手动 · 聚成圣诞树" : "👐 手动 · 散作满天星";
+  } else if (!state.cameraReady) {
+    statusChip.className = "chip";
+    statusText.textContent = "等待开启摄像头";
+  } else if (!state.handDetected) {
+    statusChip.className = "chip";
+    statusText.textContent = "未检测到手，请把手放进画面";
+  } else if (state.gesture === "closed") {
+    statusChip.className = "chip closed";
+    statusText.textContent = "✊ 握拳 · 聚成圣诞树";
+  } else {
+    statusChip.className = "chip open";
+    statusText.textContent = "👐 张开 · 散作满天星";
+  }
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now();
+
+  if (recognizer && state.cameraReady && videoEl.readyState >= 2) {
+    try {
+      const results = recognizer.recognizeForVideo(videoEl, now);
+      applyGestureResult(results.gestures, now);
+    } catch (err) {
+      // 单帧识别失败不影响整体运行
+    }
+  }
+
+  state.mixTarget = state.gesture === "closed" ? 1 : 0;
+  state.mix = THREE.MathUtils.damp(state.mix, state.mixTarget, 5.5, dt);
+  const mixCurve = smoothstep(THREE.MathUtils.clamp(state.mix, 0, 1));
+
+  updateParticles(mixCurve);
+  updateStar(mixCurve, clock.elapsedTime);
+
+  controls.autoRotateSpeed = 0.4 + mixCurve * 1.0;
+  controls.update();
+
+  particleMaterial.uniforms.uTime.value = clock.elapsedTime;
+  particleMaterial.uniforms.uMix.value = mixCurve;
+
+  renderer.render(scene, camera);
+
+  if (Math.floor(now / 200) !== Math.floor((now - dt * 1000) / 200)) {
+    updateStatus();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 事件
+// ---------------------------------------------------------------------------
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  particleMaterial.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+});
+
+startBtn.addEventListener("click", async () => {
+  startBtn.disabled = true;
+  startBtn.textContent = "正在加载识别模型…";
+
+  try {
+    await loadRecognizer();
+    startBtn.textContent = "正在请求摄像头权限…";
+    await startCamera();
+    overlayEl.classList.add("hidden");
+  } catch (err) {
+    console.error(err);
+    startBtn.disabled = false;
+    startBtn.textContent = "重新开启摄像头";
+    const denied =
+      err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+    overlayNote.textContent = denied
+      ? "未获得摄像头权限，请在浏览器地址栏允许访问摄像头后重试。"
+      : "初始化失败，请确认网络可访问且通过本地服务器打开页面。";
+  }
+});
+
+controlBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.state;
+    if (target === "auto") {
+      state.mode = "auto";
+    } else {
+      state.mode = "manual";
+      state.gesture = target;
+      pendingGesture = null;
+    }
+    controlBtns.forEach((b) => {
+      const isActive =
+        state.mode === "auto"
+          ? b.dataset.state === "auto"
+          : b.dataset.state === target;
+      b.classList.toggle("active", isActive);
+    });
+    updateStatus();
+  });
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "1") {
+    state.mode = "manual";
+    state.gesture = "open";
+    updateStatus();
+  } else if (e.key === "2") {
+    state.mode = "manual";
+    state.gesture = "closed";
+    updateStatus();
+  } else if (e.key === "0") {
+    state.mode = "auto";
+    updateStatus();
+  }
+});
+
+// 启动渲染循环（即使还没开摄像头，也会先展示散开的星空）
+tick();
+updateStatus();

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>手掌圣诞树 · Palm Christmas Tree</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <video id="video" autoplay playsinline muted></video>
+    <div id="stage"></div>
+
+    <div id="vignette"></div>
+
+    <header id="hud">
+      <div class="title">🎄 手掌圣诞树</div>
+      <div class="chip" id="statusChip">
+        <span class="dot"></span>
+        <span id="statusText">正在准备…</span>
+      </div>
+    </header>
+
+    <p class="hint" id="hint">👐 张开手掌 → 散作满天星　·　✊ 握拳 → 聚成圣诞树</p>
+
+    <div id="controls">
+      <button data-state="open">👐 散开</button>
+      <button data-state="closed">✊ 合拢</button>
+      <button data-state="auto" class="active">🔄 自动</button>
+    </div>
+
+    <div id="overlay">
+      <div class="card">
+        <h1>🎄 手掌圣诞树</h1>
+        <p class="lead">把手伸到摄像头前</p>
+        <div class="gesture-row">
+          <span>👐 张开手掌<br /><small>散作满天星</small></span>
+          <span class="arrow">→</span>
+          <span>✊ 握拳<br /><small>聚成圣诞树</small></span>
+        </div>
+        <button id="startBtn">开启摄像头体验</button>
+        <p class="note" id="overlayNote">需要允许摄像头权限 · 建议通过本地服务器打开</p>
+      </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -296,3 +296,131 @@ body {
     bottom: 16px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   雪花
+--------------------------------------------------------------------------- */
+#snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.snowflake {
+  position: absolute;
+  top: -6vh;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 0 8px rgba(190, 220, 255, 0.7);
+  animation-name: snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -6vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 106vh, 0);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   流星
+--------------------------------------------------------------------------- */
+#shootingStars {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.shooting-star {
+  position: absolute;
+  width: 150px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.9),
+    rgba(255, 220, 160, 0.25),
+    transparent
+  );
+  filter: drop-shadow(0 0 6px rgba(255, 230, 180, 0.8));
+  animation: shoot linear forwards;
+  transform-origin: left center;
+}
+
+@keyframes shoot {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(30deg) scaleX(0.4);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(78vw, 42vh, 0) rotate(30deg) scaleX(1);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   爱心彩蛋
+--------------------------------------------------------------------------- */
+.burst-heart {
+  position: fixed;
+  z-index: 8;
+  pointer-events: none;
+  font-size: 22px;
+  will-change: transform, opacity;
+}
+
+/* ---------------------------------------------------------------------------
+   浪漫留言
+--------------------------------------------------------------------------- */
+#loveMessage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 1.1s ease, transform 1.1s ease;
+}
+
+#loveMessage.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.love-card {
+  max-width: min(620px, calc(100vw - 48px));
+  text-align: center;
+  padding: 18px 24px;
+}
+
+.love-name {
+  font-size: clamp(30px, 7vw, 52px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #fff4dc;
+  text-shadow:
+    0 0 18px rgba(255, 214, 140, 0.65),
+    0 0 46px rgba(255, 176, 110, 0.45);
+}
+
+.love-line {
+  margin-top: 16px;
+  font-size: clamp(15px, 3.2vw, 20px);
+  letter-spacing: 0.06em;
+  color: rgba(255, 244, 224, 0.88);
+  text-shadow: 0 0 16px rgba(255, 214, 150, 0.5);
+}

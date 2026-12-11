@@ -32,7 +32,12 @@ const startBtn = document.getElementById("startBtn");
 const overlayNote = document.getElementById("overlayNote");
 const statusChip = document.getElementById("statusChip");
 const statusText = document.getElementById("statusText");
-const controlBtns = [...document.querySelectorAll("#controls button")];
+const controlBtns = [...document.querySelectorAll("#controls button[data-state]")];
+const snowEl = document.getElementById("snow");
+const shootingEl = document.getElementById("shootingStars");
+const musicBtn = document.getElementById("musicBtn");
+const audioEl = document.getElementById("bgm");
+const loveEl = document.getElementById("loveMessage");
 
 // ---------------------------------------------------------------------------
 // Three.js 基础
@@ -40,11 +45,11 @@ const controlBtns = [...document.querySelectorAll("#controls button")];
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setClearColor(0x04060f, 1);
+renderer.setClearColor(0x0b0714, 1);
 stageEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x04060f, 0.016);
+scene.fog = new THREE.FogExp2(0x0b0714, 0.016);
 
 const camera = new THREE.PerspectiveCamera(
   55,
@@ -375,6 +380,55 @@ starGroup.add(glowSprite);
 scene.add(starGroup);
 
 // ---------------------------------------------------------------------------
+// 树底礼物盒
+// ---------------------------------------------------------------------------
+const giftGroup = new THREE.Group();
+giftGroup.visible = false;
+const giftMaterials = [];
+
+function makeGift(color, ribbon, x, z, size, rotY) {
+  const boxMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0,
+  });
+  const ribbonMat = new THREE.MeshBasicMaterial({
+    color: ribbon,
+    transparent: true,
+    opacity: 0,
+  });
+
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(size, size * 0.82, size),
+    boxMat,
+  );
+  const ribbonX = new THREE.Mesh(
+    new THREE.BoxGeometry(size * 1.08, size * 0.11, size * 0.11),
+    ribbonMat,
+  );
+  ribbonX.position.y = size * 0.08;
+  const ribbonZ = new THREE.Mesh(
+    new THREE.BoxGeometry(size * 0.11, size * 0.11, size * 1.08),
+    ribbonMat,
+  );
+  ribbonZ.position.y = size * 0.08;
+
+  group.add(box, ribbonX, ribbonZ);
+  group.position.set(x, -TREE_TIP_Y - size * 0.38, z);
+  group.rotation.y = rotY;
+  giftGroup.add(group);
+
+  giftMaterials.push(boxMat, ribbonMat);
+}
+
+makeGift(0xd95555, 0xffe3a3, -0.72, 0.2, 0.42, 0.4);
+makeGift(0x4d7fd9, 0xffe3a3, 0.62, 0.34, 0.36, -0.7);
+makeGift(0x3f9d63, 0xffd27a, 0.18, -0.72, 0.4, 1.1);
+makeGift(0xc98bd6, 0xffd27a, 0.66, -0.34, 0.34, -0.3);
+scene.add(giftGroup);
+
+// ---------------------------------------------------------------------------
 // 手势识别
 // ---------------------------------------------------------------------------
 let recognizer = null;
@@ -444,6 +498,127 @@ async function startCamera() {
 }
 
 // ---------------------------------------------------------------------------
+// 背景音乐
+// ---------------------------------------------------------------------------
+let musicOn = false;
+let musicAvailable = true;
+
+function updateMusicLabel() {
+  if (!musicAvailable) {
+    musicBtn.textContent = "🔇 无音乐";
+    musicBtn.disabled = true;
+  } else {
+    musicBtn.textContent = musicOn ? "🔊 音乐开" : "🔇 音乐关";
+  }
+}
+
+function tryPlayMusic() {
+  if (!musicAvailable) return;
+  audioEl
+    .play()
+    .then(() => {
+      musicOn = true;
+      updateMusicLabel();
+    })
+    .catch(() => {
+      musicAvailable = false;
+      musicOn = false;
+      updateMusicLabel();
+    });
+}
+
+function toggleMusic() {
+  if (!musicAvailable) return;
+  if (musicOn) {
+    audioEl.pause();
+    musicOn = false;
+  } else {
+    tryPlayMusic();
+  }
+  updateMusicLabel();
+}
+
+// ---------------------------------------------------------------------------
+// 雪花
+// ---------------------------------------------------------------------------
+function makeSnow() {
+  const count = window.innerWidth < 640 ? 34 : 58;
+  for (let i = 0; i < count; i++) {
+    const flake = document.createElement("span");
+    flake.className = "snowflake";
+    flake.textContent = Math.random() < 0.15 ? "✦" : "❄";
+    flake.style.left = `${Math.random() * 100}%`;
+    const size = 9 + Math.random() * 14;
+    flake.style.fontSize = `${size}px`;
+    flake.style.opacity = (0.35 + Math.random() * 0.55).toFixed(2);
+    flake.style.animationDuration = `${7 + Math.random() * 9}s`;
+    flake.style.animationDelay = `${-Math.random() * 16}s`;
+    snowEl.appendChild(flake);
+  }
+}
+makeSnow();
+
+// ---------------------------------------------------------------------------
+// 流星
+// ---------------------------------------------------------------------------
+function spawnShootingStar() {
+  const star = document.createElement("span");
+  star.className = "shooting-star";
+  star.style.top = `${6 + Math.random() * 28}vh`;
+  star.style.left = `${-20 - Math.random() * 30}vw`;
+  star.style.animationDuration = `${1.4 + Math.random() * 0.9}s`;
+  shootingEl.appendChild(star);
+  star.addEventListener("animationend", () => star.remove());
+}
+
+function scheduleShootingStar() {
+  const delay = 3800 + Math.random() * 5200;
+  setTimeout(() => {
+    spawnShootingStar();
+    scheduleShootingStar();
+  }, delay);
+}
+scheduleShootingStar();
+
+// ---------------------------------------------------------------------------
+// 爱心彩蛋
+// ---------------------------------------------------------------------------
+const HEART_CHARS = ["❤️", "💛", "💖", "✨", "💗"];
+
+function burstHearts(x, y) {
+  const count = 20 + Math.floor(Math.random() * 8);
+  for (let i = 0; i < count; i++) {
+    const heart = document.createElement("span");
+    heart.className = "burst-heart";
+    heart.textContent =
+      HEART_CHARS[Math.floor(Math.random() * HEART_CHARS.length)];
+    heart.style.left = `${x}px`;
+    heart.style.top = `${y}px`;
+    document.body.appendChild(heart);
+
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 70 + Math.random() * 150;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist - 60;
+
+    heart.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0.4)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1.15)", opacity: 1 },
+        {
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.7)`,
+          opacity: 0,
+        },
+      ],
+      {
+        duration: 1100 + Math.random() * 700,
+        easing: "cubic-bezier(.2,.8,.3,1)",
+      },
+    ).onfinish = () => heart.remove();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 每帧更新
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
@@ -475,6 +650,20 @@ function updateStar(mixCurve, time) {
   starMesh.rotation.z = Math.sin(time * 2.1) * 0.18;
   const pulse = 1 + Math.sin(time * 3.2) * 0.09;
   starMesh.scale.set(pulse, pulse * 1.4, pulse);
+}
+
+let treeBurstFired = false;
+
+function updateGifts(mixCurve, time) {
+  const visible = mixCurve > 0.08;
+  giftGroup.visible = visible;
+  if (!visible) return;
+
+  const opacity = Math.min(1, (mixCurve - 0.08) / 0.55);
+  giftMaterials.forEach((material) => {
+    material.opacity = opacity;
+  });
+  giftGroup.rotation.y = time * 0.25;
 }
 
 function updateStatus() {
@@ -517,6 +706,20 @@ function tick() {
 
   updateParticles(mixCurve);
   updateStar(mixCurve, clock.elapsedTime);
+  updateGifts(mixCurve, clock.elapsedTime);
+
+  if (mixCurve > 0.72) {
+    loveEl.classList.add("show");
+  } else if (mixCurve < 0.22) {
+    loveEl.classList.remove("show");
+  }
+
+  if (mixCurve > 0.85 && !treeBurstFired) {
+    treeBurstFired = true;
+    burstHearts(window.innerWidth / 2, window.innerHeight * 0.42);
+  } else if (mixCurve < 0.2) {
+    treeBurstFired = false;
+  }
 
   controls.autoRotateSpeed = 0.4 + mixCurve * 1.0;
   controls.update();
@@ -543,6 +746,7 @@ window.addEventListener("resize", () => {
 });
 
 startBtn.addEventListener("click", async () => {
+  tryPlayMusic();
   startBtn.disabled = true;
   startBtn.textContent = "正在加载识别模型…";
 
@@ -560,6 +764,23 @@ startBtn.addEventListener("click", async () => {
     overlayNote.textContent = denied
       ? "未获得摄像头权限，请在浏览器地址栏允许访问摄像头后重试。"
       : "初始化失败，请确认网络可访问且通过本地服务器打开页面。";
+  }
+});
+
+musicBtn.addEventListener("click", toggleMusic);
+
+stageEl.addEventListener("dblclick", (e) => {
+  burstHearts(e.clientX, e.clientY);
+});
+
+let lastTap = 0;
+stageEl.addEventListener("pointerdown", (e) => {
+  const now = performance.now();
+  if (now - lastTap < 320) {
+    burstHearts(e.clientX, e.clientY);
+    lastTap = 0;
+  } else {
+    lastTap = now;
   }
 });
 
@@ -596,9 +817,12 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key === "0") {
     state.mode = "auto";
     updateStatus();
+  } else if (e.key === "m" || e.key === "M") {
+    toggleMusic();
   }
 });
 
+updateMusicLabel();
 // 启动渲染循环（即使还没开摄像头，也会先展示散开的星空）
 tick();
 updateStatus();

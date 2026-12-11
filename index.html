@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <title>手掌圣诞树 · Palm Christmas Tree</title>
+    <title>🎄 送给小张的圣诞礼物</title>
     <link rel="stylesheet" href="./styles.css" />
     <script type="importmap">
       {
@@ -18,35 +18,49 @@
     <video id="video" autoplay playsinline muted></video>
     <div id="stage"></div>
 
+    <div id="snow"></div>
+    <div id="shootingStars"></div>
     <div id="vignette"></div>
 
     <header id="hud">
-      <div class="title">🎄 手掌圣诞树</div>
+      <div class="title">🎄 送给小张的圣诞礼物</div>
       <div class="chip" id="statusChip">
         <span class="dot"></span>
         <span id="statusText">正在准备…</span>
       </div>
     </header>
 
-    <p class="hint" id="hint">👐 张开手掌 → 散作满天星　·　✊ 握拳 → 聚成圣诞树</p>
+    <p class="hint" id="hint">👐 张开手掌 → 散作满天星　·　✊ 握拳 → 聚成圣诞树　·　双击屏幕 → 爱心</p>
 
     <div id="controls">
+      <button id="musicBtn">🔊 音乐</button>
       <button data-state="open">👐 散开</button>
       <button data-state="closed">✊ 合拢</button>
       <button data-state="auto" class="active">🔄 自动</button>
     </div>
 
+    <div id="loveMessage">
+      <div class="love-card">
+        <div class="love-name">Merry Christmas, 小张</div>
+        <div class="love-line">愿你的圣诞，也愿你的每一天，都闪闪发光。</div>
+      </div>
+    </div>
+
+    <audio id="bgm" loop preload="auto">
+      <source src="music.mp3" type="audio/mpeg" />
+    </audio>
+
     <div id="overlay">
       <div class="card">
-        <h1>🎄 手掌圣诞树</h1>
-        <p class="lead">把手伸到摄像头前</p>
+        <h1>🎄 送给小张的礼物</h1>
+        <p class="lead">把手伸到摄像头前，让星光为你亮起</p>
         <div class="gesture-row">
           <span>👐 张开手掌<br /><small>散作满天星</small></span>
           <span class="arrow">→</span>
           <span>✊ 握拳<br /><small>聚成圣诞树</small></span>
         </div>
-        <button id="startBtn">开启摄像头体验</button>
-        <p class="note" id="overlayNote">需要允许摄像头权限 · 建议通过本地服务器打开</p>
+        <button id="startBtn">开启这份礼物 🎁</button>
+        <p class="note" id="overlayNote">需要允许摄像头权限 · 点击后音乐响起</p>
       </div>
     </div>
 

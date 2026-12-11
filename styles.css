@@ -75,6 +75,19 @@ body {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5);
 }
 
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#countdown {
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: rgba(255, 232, 190, 0.78);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -294,6 +307,9 @@ body {
   #controls {
     right: 14px;
     bottom: 16px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: calc(100vw - 28px);
   }
 }
 
@@ -355,6 +371,19 @@ body {
   transform-origin: left center;
 }
 
+.shooting-star .wish {
+  position: absolute;
+  left: 168px;
+  top: -11px;
+  white-space: nowrap;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 240, 205, 0.95);
+  text-shadow: 0 0 10px rgba(255, 210, 130, 0.85);
+  opacity: 0;
+  animation: wishFade linear forwards;
+}
+
 @keyframes shoot {
   0% {
     opacity: 0;
@@ -366,6 +395,76 @@ body {
   100% {
     opacity: 0;
     transform: translate3d(78vw, 42vh, 0) rotate(30deg) scaleX(1);
+  }
+}
+
+@keyframes wishFade {
+  0% {
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   开场「拆礼物」
+--------------------------------------------------------------------------- */
+#reveal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(14, 10, 26, 0.9),
+    rgba(4, 3, 10, 0.98)
+  );
+  z-index: 9;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.9s ease, visibility 0.9s ease;
+}
+
+#reveal.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+.reveal-text {
+  font-size: clamp(26px, 8vw, 46px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff1d4;
+  text-shadow:
+    0 0 22px rgba(255, 214, 140, 0.7),
+    0 0 60px rgba(255, 176, 110, 0.4);
+  animation: revealPop 2.3s ease both;
+}
+
+@keyframes revealPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
   }
 }
 
@@ -423,4 +522,5 @@ body {
   letter-spacing: 0.06em;
   color: rgba(255, 244, 224, 0.88);
   text-shadow: 0 0 16px rgba(255, 214, 150, 0.5);
+  transition: opacity 0.5s ease;
 }

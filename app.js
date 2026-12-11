@@ -24,6 +24,7 @@ const state = {
 
 let pendingGesture = null;
 let pendingSince = 0;
+let iloveYouCooldownUntil = 0;
 
 const stageEl = document.getElementById("stage");
 const videoEl = document.getElementById("video");
@@ -38,11 +39,19 @@ const shootingEl = document.getElementById("shootingStars");
 const musicBtn = document.getElementById("musicBtn");
 const audioEl = document.getElementById("bgm");
 const loveEl = document.getElementById("loveMessage");
+const loveLineEl = document.getElementById("loveLine");
+const snapBtn = document.getElementById("snapBtn");
+const countdownEl = document.getElementById("countdown");
+const revealEl = document.getElementById("reveal");
 
 // ---------------------------------------------------------------------------
 // Three.js 基础
 // ---------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: false,
+  preserveDrawingBuffer: true,
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setClearColor(0x0b0714, 1);
@@ -70,6 +79,18 @@ controls.autoRotate = true;
 controls.autoRotateSpeed = 0.4;
 controls.update();
 
+// 根据横竖屏调整镜头，保证手机竖屏也能看到完整的树和名字
+function adaptToScreen() {
+  const portrait = window.innerWidth < window.innerHeight;
+  const distance = portrait ? 16.5 : 9.2;
+  camera.position.set(0, portrait ? 0.9 : 0.6, distance);
+  controls.target.set(0, portrait ? 0.1 : 0.15, 0);
+  controls.minDistance = portrait ? 8 : 4.5;
+  controls.maxDistance = portrait ? 26 : 18;
+  controls.update();
+}
+adaptToScreen();
+
 // ---------------------------------------------------------------------------
 // 粒子着色器
 // ---------------------------------------------------------------------------
@@ -83,8 +104,6 @@ const particleMaterial = new THREE.ShaderMaterial({
     uPixelRatio: { value: renderer.getPixelRatio() },
   },
   vertexShader: /* glsl */ `
-    attribute vec3 aScatter;
-    attribute vec3 aTree;
     attribute vec3 aScatterColor;
     attribute vec3 aTreeColor;
     attribute float aSize;
@@ -99,7 +118,7 @@ const particleMaterial = new THREE.ShaderMaterial({
     varying float vAlpha;
 
     void main() {
-      vec3 p = mix(aScatter, aTree, uMix);
+      vec3 p = position;
 
       float sway = (0.35 + uMix * 0.65);
       p += vec3(
@@ -304,6 +323,59 @@ const treeCloud = makeParticleCloud({
   treeColor: treeShape.treeColor,
   sizeRange: [1.5, 3.2],
 });
+
+// 第三个目标形状：散开时星星会周期性组成文字
+function buildTextTarget(text, totalCount) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 220;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 150px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const samples = [];
+  for (let y = 0; y < canvas.height; y += 2) {
+    for (let x = 0; x < canvas.width; x += 2) {
+      const alpha = data[(y * canvas.width + x) * 4 + 3];
+      if (alpha > 100) samples.push([x, y]);
+    }
+  }
+
+  const planeW = 7.6;
+  const planeH = planeW * (canvas.height / canvas.width);
+  const target = new Float32Array(totalCount * 3);
+  const usedCount = Math.min(samples.length, Math.floor(totalCount * 0.42));
+
+  for (let i = 0; i < usedCount; i++) {
+    const j = Math.floor(Math.random() * samples.length);
+    const [px, py] = samples[j];
+    target[i * 3] = (px / canvas.width - 0.5) * planeW;
+    target[i * 3 + 1] = (0.5 - py / canvas.height) * planeH;
+    target[i * 3 + 2] = 0;
+  }
+
+  const scatter = treeShape.scatter;
+  for (let i = usedCount; i < totalCount; i++) {
+    target[i * 3] = scatter[i * 3];
+    target[i * 3 + 1] = scatter[i * 3 + 1];
+    target[i * 3 + 2] = scatter[i * 3 + 2];
+  }
+  return target;
+}
+
+const textTarget = buildTextTarget(
+  "小张 ❤",
+  treeShape.scatter.length / 3,
+);
+treeCloud.geometry.setAttribute(
+  "aText",
+  new THREE.BufferAttribute(textTarget, 3),
+);
+
 scene.add(treeCloud);
 
 // 远处静态星空，始终存在，增加景深
@@ -463,6 +535,18 @@ function applyGestureResult(gestures, now) {
   if (!top) return;
 
   const { categoryName, score } = top;
+
+  if (
+    categoryName === "ILoveYou" &&
+    score >= 0.6 &&
+    now > iloveYouCooldownUntil
+  ) {
+    burstHearts(window.innerWidth / 2, window.innerHeight * 0.42);
+    iloveYouCooldownUntil = now + 2400;
+    pendingGesture = null;
+    return;
+  }
+
   let desired = null;
   if (categoryName === "Closed_Fist" && score >= 0.55) desired = "closed";
   else if (categoryName === "Open_Palm" && score >= 0.55) desired = "open";
@@ -561,12 +645,28 @@ makeSnow();
 // ---------------------------------------------------------------------------
 // 流星
 // ---------------------------------------------------------------------------
+const WISHES = [
+  "愿所有美好都如约而至",
+  "愿你今晚梦见圣诞老人",
+  "愿你的每一天都闪闪发光",
+  "所愿皆成真",
+  "Merry Christmas，小张",
+];
+
 function spawnShootingStar() {
   const star = document.createElement("span");
   star.className = "shooting-star";
   star.style.top = `${6 + Math.random() * 28}vh`;
   star.style.left = `${-20 - Math.random() * 30}vw`;
-  star.style.animationDuration = `${1.4 + Math.random() * 0.9}s`;
+  const duration = 1.6 + Math.random() * 0.9;
+  star.style.animationDuration = `${duration}s`;
+
+  const wish = document.createElement("span");
+  wish.className = "wish";
+  wish.textContent = WISHES[Math.floor(Math.random() * WISHES.length)];
+  wish.style.animationDuration = `${duration}s`;
+  star.appendChild(wish);
+
   shootingEl.appendChild(star);
   star.addEventListener("animationend", () => star.remove());
 }
@@ -624,16 +724,26 @@ function burstHearts(x, y) {
 const clock = new THREE.Clock();
 const smoothstep = (x) => x * x * (3 - 2 * x);
 
-function updateParticles(curve) {
+function updateParticles(treeMix, textMix) {
   const position = treeCloud.geometry.getAttribute("position");
   const pos = position.array;
   const scatter = treeCloud.geometry.getAttribute("aScatter").array;
   const tree = treeCloud.geometry.getAttribute("aTree").array;
+  const text = treeCloud.geometry.getAttribute("aText").array;
 
   for (let i = 0; i < pos.length; i += 3) {
-    pos[i] = scatter[i] + (tree[i] - scatter[i]) * curve;
-    pos[i + 1] = scatter[i + 1] + (tree[i + 1] - scatter[i + 1]) * curve;
-    pos[i + 2] = scatter[i + 2] + (tree[i + 2] - scatter[i + 2]) * curve;
+    pos[i] =
+      scatter[i] +
+      (tree[i] - scatter[i]) * treeMix +
+      (text[i] - scatter[i]) * textMix;
+    pos[i + 1] =
+      scatter[i + 1] +
+      (tree[i + 1] - scatter[i + 1]) * treeMix +
+      (text[i + 1] - scatter[i + 1]) * textMix;
+    pos[i + 2] =
+      scatter[i + 2] +
+      (tree[i + 2] - scatter[i + 2]) * treeMix +
+      (text[i + 2] - scatter[i + 2]) * textMix;
   }
   position.needsUpdate = true;
 }
@@ -664,6 +774,74 @@ function updateGifts(mixCurve, time) {
     material.opacity = opacity;
   });
   giftGroup.rotation.y = time * 0.25;
+}
+
+// ---------------------------------------------------------------------------
+// 圣诞倒计时
+// ---------------------------------------------------------------------------
+function updateCountdown() {
+  const now = new Date();
+  let christmas = new Date(now.getFullYear(), 11, 25, 0, 0, 0);
+  if (now > christmas) {
+    christmas = new Date(now.getFullYear() + 1, 11, 25, 0, 0, 0);
+  }
+  const days = Math.ceil((christmas - now) / 86400000);
+  countdownEl.textContent =
+    days === 0 ? "🎄 今天就是圣诞节！" : `🎄 距离圣诞节还有 ${days} 天`;
+}
+updateCountdown();
+
+// ---------------------------------------------------------------------------
+// 情话轮播
+// ---------------------------------------------------------------------------
+const LOVE_LINES = [
+  "愿你的圣诞，也愿你的每一天，都闪闪发光。",
+  "遇见你之后，我好像每天都在过圣诞节。",
+  "星光很亮，但没你亮。",
+  "愿所有美好，都像礼物一样，准时送到你身边。",
+  "Merry Christmas，小张。",
+];
+let loveLineIndex = 0;
+let lastLineSwitch = 0;
+
+function updateLoveLine(now) {
+  if (!loveEl.classList.contains("show")) return;
+  if (lastLineSwitch === 0) {
+    lastLineSwitch = now;
+    return;
+  }
+  if (now - lastLineSwitch < 3600) return;
+  lastLineSwitch = now;
+  loveLineEl.style.opacity = "0";
+  setTimeout(() => {
+    loveLineIndex = (loveLineIndex + 1) % LOVE_LINES.length;
+    loveLineEl.textContent = LOVE_LINES[loveLineIndex];
+    loveLineEl.style.opacity = "1";
+  }, 500);
+}
+
+// ---------------------------------------------------------------------------
+// 星星写字
+// ---------------------------------------------------------------------------
+let textMix = 0;
+let textPhase = "off";
+let textPhaseEnd = 2600;
+
+function updateTextPhase(now) {
+  if (state.gesture === "closed") {
+    textPhase = "off";
+    textPhaseEnd = now + 4200;
+    return;
+  }
+  if (now >= textPhaseEnd) {
+    if (textPhase === "off") {
+      textPhase = "on";
+      textPhaseEnd = now + 3600;
+    } else {
+      textPhase = "off";
+      textPhaseEnd = now + 9000;
+    }
+  }
 }
 
 function updateStatus() {
@@ -700,32 +878,46 @@ function tick() {
     }
   }
 
+  updateTextPhase(now);
+
   state.mixTarget = state.gesture === "closed" ? 1 : 0;
   state.mix = THREE.MathUtils.damp(state.mix, state.mixTarget, 5.5, dt);
-  const mixCurve = smoothstep(THREE.MathUtils.clamp(state.mix, 0, 1));
+  const treeMix = smoothstep(THREE.MathUtils.clamp(state.mix, 0, 1));
 
-  updateParticles(mixCurve);
-  updateStar(mixCurve, clock.elapsedTime);
-  updateGifts(mixCurve, clock.elapsedTime);
+  textMix = THREE.MathUtils.damp(
+    textMix,
+    textPhase === "on" ? 1 : 0,
+    3.2,
+    dt,
+  );
+  const textWeight = textMix * (1 - treeMix);
 
-  if (mixCurve > 0.72) {
+  updateParticles(treeMix, textWeight);
+  updateStar(treeMix, clock.elapsedTime);
+  updateGifts(treeMix, clock.elapsedTime);
+
+  if (treeMix > 0.72) {
     loveEl.classList.add("show");
-  } else if (mixCurve < 0.22) {
+  } else if (treeMix < 0.22) {
     loveEl.classList.remove("show");
+    lastLineSwitch = 0;
   }
+  updateLoveLine(now);
 
-  if (mixCurve > 0.85 && !treeBurstFired) {
+  if (treeMix > 0.85 && !treeBurstFired) {
     treeBurstFired = true;
     burstHearts(window.innerWidth / 2, window.innerHeight * 0.42);
-  } else if (mixCurve < 0.2) {
+  } else if (treeMix < 0.2) {
     treeBurstFired = false;
   }
 
-  controls.autoRotateSpeed = 0.4 + mixCurve * 1.0;
+  const textActive = textWeight > 0.4 && treeMix < 0.3;
+  controls.autoRotate = !textActive;
+  controls.autoRotateSpeed = textActive ? 0.12 : 0.4 + treeMix * 1.0;
   controls.update();
 
   particleMaterial.uniforms.uTime.value = clock.elapsedTime;
-  particleMaterial.uniforms.uMix.value = mixCurve;
+  particleMaterial.uniforms.uMix.value = treeMix;
 
   renderer.render(scene, camera);
 
@@ -743,6 +935,7 @@ window.addEventListener("resize", () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   particleMaterial.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+  adaptToScreen();
 });
 
 startBtn.addEventListener("click", async () => {
@@ -755,6 +948,8 @@ startBtn.addEventListener("click", async () => {
     startBtn.textContent = "正在请求摄像头权限…";
     await startCamera();
     overlayEl.classList.add("hidden");
+    revealEl.classList.add("show");
+    setTimeout(() => revealEl.classList.remove("show"), 2500);
   } catch (err) {
     console.error(err);
     startBtn.disabled = false;
@@ -768,6 +963,21 @@ startBtn.addEventListener("click", async () => {
 });
 
 musicBtn.addEventListener("click", toggleMusic);
+
+function saveSnapshot() {
+  try {
+    const url = renderer.domElement.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "给小张的圣诞礼物.png";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (err) {
+    // 某些浏览器可能限制 canvas 导出，忽略即可
+  }
+}
+snapBtn.addEventListener("click", saveSnapshot);
 
 stageEl.addEventListener("dblclick", (e) => {
   burstHearts(e.clientX, e.clientY);

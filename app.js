@@ -82,11 +82,11 @@ controls.update();
 // 根据横竖屏调整镜头，保证手机竖屏也能看到完整的树和名字
 function adaptToScreen() {
   const portrait = window.innerWidth < window.innerHeight;
-  const distance = portrait ? 16.5 : 9.2;
-  camera.position.set(0, portrait ? 0.9 : 0.6, distance);
-  controls.target.set(0, portrait ? 0.1 : 0.15, 0);
-  controls.minDistance = portrait ? 8 : 4.5;
-  controls.maxDistance = portrait ? 26 : 18;
+  const distance = portrait ? 13.4 : 9.2;
+  camera.position.set(0, portrait ? 0.6 : 0.6, distance);
+  controls.target.set(0, portrait ? 0.2 : 0.15, 0);
+  controls.minDistance = portrait ? 7 : 4.5;
+  controls.maxDistance = portrait ? 22 : 18;
   controls.update();
 }
 adaptToScreen();
@@ -345,7 +345,7 @@ function buildTextTarget(text, totalCount) {
     }
   }
 
-  const planeW = 7.6;
+  const planeW = 6.2;
   const planeH = planeW * (canvas.height / canvas.width);
   const target = new Float32Array(totalCount * 3);
   const usedCount = Math.min(samples.length, Math.floor(totalCount * 0.42));

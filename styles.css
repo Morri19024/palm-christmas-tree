@@ -300,20 +300,35 @@ body {
   }
 
   .hint {
-    bottom: 76px;
+    bottom: 64px;
     font-size: 12px;
+    white-space: normal;
+    max-width: calc(100vw - 32px);
+    text-align: center;
+    line-height: 1.55;
+    padding: 8px 14px;
   }
 
   #controls {
-    right: 14px;
-    bottom: 16px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: calc(100vw - 28px);
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    flex-wrap: nowrap;
+    justify-content: stretch;
+    max-width: none;
+    gap: 6px;
+  }
+
+  #controls button {
+    flex: 1 1 0;
+    padding: 9px 4px;
+    font-size: 12px;
+    border-radius: 10px;
+    text-align: center;
   }
 
   #loveMessage {
-    padding-bottom: 24vh;
+    padding-bottom: 21vh;
   }
 }
 

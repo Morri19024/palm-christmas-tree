@@ -311,6 +311,10 @@ body {
     justify-content: flex-end;
     max-width: calc(100vw - 28px);
   }
+
+  #loveMessage {
+    padding-bottom: 24vh;
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -373,13 +377,16 @@ body {
 
 .shooting-star .wish {
   position: absolute;
-  left: 168px;
-  top: -11px;
+  left: 172px;
+  top: -19px;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: 0.05em;
-  color: rgba(255, 240, 205, 0.95);
+  color: rgba(255, 245, 220, 0.98);
   text-shadow: 0 0 10px rgba(255, 210, 130, 0.85);
+  background: rgba(8, 7, 18, 0.55);
+  padding: 4px 11px;
+  border-radius: 999px;
   opacity: 0;
   animation: wishFade linear forwards;
 }
@@ -486,8 +493,9 @@ body {
   position: fixed;
   inset: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
+  padding-bottom: 15vh;
   pointer-events: none;
   z-index: 7;
   opacity: 0;
@@ -503,7 +511,17 @@ body {
 .love-card {
   max-width: min(620px, calc(100vw - 48px));
   text-align: center;
-  padding: 18px 24px;
+  padding: 22px 30px;
+  border-radius: 22px;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(10, 8, 20, 0.78),
+    rgba(10, 8, 20, 0.38)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .love-name {

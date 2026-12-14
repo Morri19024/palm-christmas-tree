@@ -658,7 +658,7 @@ function spawnShootingStar() {
   star.className = "shooting-star";
   star.style.top = `${6 + Math.random() * 28}vh`;
   star.style.left = `${-20 - Math.random() * 30}vw`;
-  const duration = 1.6 + Math.random() * 0.9;
+  const duration = 3.8 + Math.random() * 1.2;
   star.style.animationDuration = `${duration}s`;
 
   const wish = document.createElement("span");

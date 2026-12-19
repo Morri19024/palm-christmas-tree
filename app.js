@@ -368,7 +368,7 @@ function buildTextTarget(text, totalCount) {
 }
 
 const textTarget = buildTextTarget(
-  "小张 ❤",
+  "小张同学 ❤",
   treeShape.scatter.length / 3,
 );
 treeCloud.geometry.setAttribute(
@@ -650,7 +650,7 @@ const WISHES = [
   "愿你今晚梦见圣诞老人",
   "愿你的每一天都闪闪发光",
   "所愿皆成真",
-  "Merry Christmas，小张",
+  "Merry Christmas，小张同学",
 ];
 
 function spawnShootingStar() {
@@ -799,7 +799,7 @@ const LOVE_LINES = [
   "遇见你之后，我好像每天都在过圣诞节。",
   "星光很亮，但没你亮。",
   "愿所有美好，都像礼物一样，准时送到你身边。",
-  "Merry Christmas，小张。",
+  "Merry Christmas，小张同学。",
 ];
 let loveLineIndex = 0;
 let lastLineSwitch = 0;
@@ -969,7 +969,7 @@ function saveSnapshot() {
     const url = renderer.domElement.toDataURL("image/png");
     const link = document.createElement("a");
     link.href = url;
-    link.download = "给小张的圣诞礼物.png";
+    link.download = "给小张同学的圣诞礼物.png";
     document.body.appendChild(link);
     link.click();
     link.remove();
